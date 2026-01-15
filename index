@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diario Terapeutico</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+                'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        const { Home, Archive, Save, Trash2, Download, Upload, Plus, Settings, FileText, BarChart3, X } = lucide;
+
+        const TherapyApp = () => {
+          const [view, setView] = useState('home');
+          const [entries, setEntries] = useState([]);
+          const [modules, setModules] = useState([]);
+          const [currentModule, setCurrentModule] = useState(null);
+          const [formData, setFormData] = useState({});
+          const [filterModule, setFilterModule] = useState('all');
+          const [showModuleManager, setShowModuleManager] = useState(false);
+
+          // Moduli predefiniti
+          const defaultModules = [
+            {
+              id: 'abc',
+              name: 'Diario ABC',
+              icon: 'brain',
+              color: 'purple',
+              description: 'Analisi Pensieri-Emozioni',
+              fields: [
+                { id: 'date', label: 'Data', type: 'date', required: true },
+                { id: 'situation', label: 'A - Situazione Attivante', type: 'textarea', placeholder: 'Cosa è successo? Dove? Con chi?', required: true, rows: 3, color: 'purple' },
+                { id: 'thoughts', label: 'B - Pensieri Automatici', type: 'textarea', placeholder: 'Cosa ti sei detta? Quali pensieri?', required: true, rows: 3, color: 'blue' },
+                { id: 'beliefPct', label: 'Credenza (%)', type: 'range', min: 0, max: 100, default: 50, color: 'blue' },
+                { id: 'emotions', label: 'C - Emozioni', type: 'textarea', placeholder: 'Emozioni provate', rows: 2, color: 'pink' },
+                { id: 'emotionInt', label: 'Intensità Emotiva', type: 'range', min: 0, max: 100, default: 50, color: 'pink' },
+                { id: 'bodySens', label: 'Sensazioni Corpo - Dove', type: 'textarea', placeholder: 'Dove senti nel corpo?', rows: 2, color: 'green' },
+                { id: 'bodyGen', label: 'Sensazione Generale', type: 'textarea', placeholder: 'Descrizione generale', rows: 2, color: 'green' },
+                { id: 'behavior', label: 'Comportamento', type: 'textarea', placeholder: 'Cosa hai fatto?', rows: 2, color: 'orange' },
+                { id: 'consequences', label: 'Conseguenze', type: 'textarea', placeholder: 'Cosa è successo dopo?', rows: 2, color: 'red' },
+                { id: 'notes', label: 'Note Terapeuta', type: 'textarea', placeholder: 'Osservazioni, pattern...', rows: 2, color: 'gray' }
+              ]
+            },
+            {
+              id: 'activation',
+              name: 'Attivazione Comportamentale',
+              icon: 'activity',
+              color: 'green',
+              description: 'Monitoraggio Attività e Umore',
+              fields: [
+                { id: 'date', label: 'Data', type: 'date', required: true },
+                { id: 'mood', label: 'Umore', type: 'mood-selector', default: 'neutral', color: 'yellow' },
+                { id: 'energy', label: 'Energia', type: 'range', min: 0, max: 10, default: 5, color: 'yellow' },
+                { id: 'motivation', label: 'Motivazione', type: 'range', min: 0, max: 10, default: 5, color: 'yellow' },
+                { id: 'sleepBed', label: 'Ora a letto', type: 'time', color: 'indigo' },
+                { id: 'sleepWake', label: 'Ora sveglia', type: 'time', color: 'indigo' },
+                { id: 'sleepQual', label: 'Qualità sonno', type: 'select', options: ['pessima', 'scarsa', 'media', 'buona', 'ottima'], default: 'media', color: 'indigo' },
+                { id: 'nap', label: 'Riposino (min)', type: 'range', min: 0, max: 180, step: 15, default: 0, color: 'indigo' },
+                { id: 'activities', label: 'Attività svolte', type: 'activity-list', color: 'green' },
+                { id: 'planned', label: 'Pianificazione domani', type: 'textarea', placeholder: 'Cosa farai domani?', rows: 2, color: 'blue' },
+                { id: 'sitDiff', label: 'Situazione difficile', type: 'textarea', placeholder: 'C\'è stata una difficoltà?', rows: 2, color: 'purple' },
+                { id: 'thinkDiff', label: 'Pensieri sulla difficoltà', type: 'textarea', placeholder: 'Cosa hai pensato?', rows: 2, color: 'purple' },
+                { id: 'positives', label: '3 Cose Positive', type: 'textarea', placeholder: 'Cosa di buono è successo oggi?', rows: 2, color: 'pink' },
+                { id: 'gratitude', label: 'Gratitudine', type: 'textarea', placeholder: 'Per cosa sei grata?', rows: 2, color: 'pink' }
+              ]
+            }
+          ];
+
+          useEffect(() => {
+            loadModules();
+            loadEntries();
+          }, []);
+
+          const loadModules = async () => {
+            try {
+              const res = await window.storage.get('th:modules');
+              if (res) {
+                setModules(JSON.parse(res.value));
+              } else {
+                setModules(defaultModules);
+                await window.storage.set('th:modules', JSON.stringify(defaultModules));
+              }
+            } catch(e) {
+              setModules(defaultModules);
+              await window.storage.set('th:modules', JSON.stringify(defaultModules));
+            }
+          };
+
+          const loadEntries = async () => {
+            try {
+              const res = await window.storage.list('th:entry:');
+              if (res?.keys) {
+                const loaded = await Promise.all(
+                  res.keys.map(async k => {
+                    const d = await window.storage.get(k);
+                    return d ? JSON.parse(d.value) : null;
+                  })
+                );
+                setEntries(loaded.filter(e => e).sort((a,b) => new Date(b.date) - new Date(a.date)));
+              }
+            } catch(e) { console.log('No entries'); }
+          };
+
+          const saveEntry = async () => {
+            const module = modules.find(m => m.id === currentModule);
+            const requiredFields = module.fields.filter(f => f.required);
+            const missingFields = requiredFields.filter(f => !formData[f.id]);
+            
+            if (missingFields.length > 0) {
+              alert(`Compila i campi obbligatori: ${missingFields.map(f => f.label).join(', ')}`);
+              return;
+            }
+
+            const entry = {
+              id: `th:entry:${Date.now()}`,
+              moduleId: currentModule,
+              moduleName: module.name,
+              date: formData.date || new Date().toISOString().split('T')[0],
+              created: new Date().toISOString(),
+              data: {...formData}
+            };
+
+            await window.storage.set(entry.id, JSON.stringify(entry));
+            await loadEntries();
+            setFormData({});
+            alert('✅ Salvato!');
+            setView('archive');
+          };
+
+          const deleteEntry = async (id) => {
+            if (confirm('Eliminare questa voce?')) {
+              await window.storage.delete(id);
+              await loadEntries();
+            }
+          };
+
+          const exportData = () => {
+            const data = {
+              modules,
+              entries,
+              exportDate: new Date().toISOString()
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `diario-terapeutico-${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+          };
+
+          const importData = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async (event) => {
+              try {
+                const data = JSON.parse(event.target.result);
+                
+                if (data.entries) {
+                  for (const entry of data.entries) {
+                    await window.storage.set(entry.id, JSON.stringify(entry));
+                  }
+                }
+                
+                if (data.modules) {
+                  await window.storage.set('th:modules', JSON.stringify(data.modules));
+                  setModules(data.modules);
+                }
+                
+                await loadEntries();
+                alert('✅ Dati importati!');
+              } catch(err) {
+                alert('❌ Errore: file non valido');
+              }
+            };
+            reader.readAsText(file);
+          };
+
+          const importModule = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async (event) => {
+              try {
+                const newModule = JSON.parse(event.target.result);
+                
+                // Validazione base
+                if (!newModule.id || !newModule.name || !newModule.fields) {
+                  alert('❌ Modulo non valido');
+                  return;
+                }
+
+                const updatedModules = [...modules, newModule];
+                await window.storage.set('th:modules', JSON.stringify(updatedModules));
+                setModules(updatedModules);
+                alert('✅ Modulo aggiunto!');
+              } catch(err) {
+                alert('❌ Errore: file non valido');
+              }
+            };
+            reader.readAsText(file);
+          };
+
+          const deleteModule = async (moduleId) => {
+            if (confirm('Eliminare questo modulo? (le voci esistenti saranno mantenute)')) {
+              const updatedModules = modules.filter(m => m.id !== moduleId);
+              await window.storage.set('th:modules', JSON.stringify(updatedModules));
+              setModules(updatedModules);
+            }
+          };
+
+          const resetToDefaults = async () => {
+            if (confirm('Ripristinare i moduli predefiniti? I tuoi moduli personalizzati saranno eliminati.')) {
+              await window.storage.set('th:modules', JSON.stringify(defaultModules));
+              setModules(defaultModules);
+              alert('✅ Moduli ripristinati!');
+            }
+          };
+
+          const exportModuleTemplate = () => {
+            const template = {
+              id: 'esempio',
+              name: 'Nome Modulo',
+              icon: 'file-text',
+              color: 'blue',
+              description: 'Descrizione modulo',
+              fields: [
+                { id: 'date', label: 'Data', type: 'date', required: true },
+                { id: 'campo1', label: 'Campo Testo', type: 'text', placeholder: 'Inserisci...', required: true },
+                { id: 'campo2', label: 'Area Testo', type: 'textarea', placeholder: 'Scrivi qui...', rows: 3, color: 'blue' },
+                { id: 'campo3', label: 'Scala', type: 'range', min: 0, max: 10, default: 5, color: 'green' },
+                { id: 'campo4', label: 'Selezione', type: 'select', options: ['opzione1', 'opzione2', 'opzione3'], default: 'opzione1' }
+              ]
+            };
+
+            const blob = new Blob([JSON.stringify(template, null, 2)], {type: 'application/json'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'modulo-template.json';
+            a.click();
+          };
+
+          const renderField = (field) => {
+            const value = formData[field.id] ?? field.default ?? '';
+            const colorClass = field.color || 'gray';
+
+            if (field.type === 'date') {
+              return (
+                <input
+                  type="date"
+                  value={value}
+                  onChange={e => setFormData({...formData, [field.id]: e.target.value})}
+                  className="w-full px-4 py-2 border-2 rounded-lg"
+                />
+              );
+            }
+
+            if (field.type === 'text') {
+              return (
+                <input
+                  type="text"
+                  value={value}
+                  onChange={e => setFormData({...formData, [field.id]: e.target.value})}
+                  placeholder={field.placeholder}
+                  className="w-full px-4 py-2 border-2 rounded-lg"
+                />
+              );
+            }
+
+            if (field.type === 'time') {
+              return (
+                <input
+                  type="time"
+                  value={value}
+                  onChange={e => setFormData({...formData, [field.id]: e.target.value})}
+                  className="w-full px-4 py-2 border-2 rounded-lg"
+                />
+              );
+            }
+
+            if (field.type === 'textarea') {
+              return (
+                <div className={`bg-${colorClass}-50 border-2 border-${colorClass}-200 rounded-lg p-4`}>
+                  <h3 className="font-semibold mb-2">{field.label}</h3>
+                  <textarea
+                    value={value}
+                    onChange={e => setFormData({...formData, [field.id]: e.target.value})}
+                    placeholder={field.placeholder}
+                    rows={field.rows || 3}
+                    className="w-full px-4 py-2 border-2 rounded-lg"
+                  />
+                </div>
+              );
+            }
+
+            if (field.type === 'range') {
+              return (
+                <div className={`bg-${colorClass}-50 border-2 border-${colorClass}-200 rounded-lg p-4`}>
+                  <label className="block mb-2 font-semibold">
+                    {field.label}: {value}{field.max ? `/${field.max}` : '%'}
+                  </label>
+                  <input
+                    type="range"
+                    min={field.min || 0}
+                    max={field.max || 100}
+                    step={field.step || 1}
+                    value={value}
+                    onChange={e => setFormData({...formData, [field.id]: parseInt(e.target.value)})}
+                    className="w-full"
+                  />
+                </div>
+              );
+            }
+
+            if (field.type === 'select') {
+              return (
+                <select
+                  value={value}
+                  onChange={e => setFormData({...formData, [field.id]: e.target.value})}
+                  className="w-full px-4 py-2 border-2 rounded-lg"
+                >
+                  {field.options?.map(opt => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              );
+            }
+
+            if (field.type === 'mood-selector') {
+              const moods = [
+                {v: 'very-low', e: '😢', l: 'Molto basso'},
+                {v: 'low', e: '😞', l: 'Basso'},
+                {v: 'neutral', e: '😐', l: 'Neutro'},
+                {v: 'good', e: '🙂', l: 'Buono'},
+                {v: 'very-good', e: '😊', l: 'Ottimo'}
+              ];
+
+              return (
+                <div className={`bg-${colorClass}-50 border-2 border-${colorClass}-200 rounded-lg p-4`}>
+                  <h3 className="font-semibold mb-3">{field.label}</h3>
+                  <div className="flex gap-2 flex-wrap">
+                    {moods.map(m => (
+                      <button
+                        key={m.v}
+                        onClick={() => setFormData({...formData, [field.id]: m.v})}
+                        className={`px-3 py-2 rounded border-2 ${value === m.v ? `border-${colorClass}-500 bg-${colorClass}-100` : 'border-gray-300'}`}
+                      >
+                        <div className="text-2xl">{m.e}</div>
+                        <div className="text-xs">{m.l}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            }
+
+            if (field.type === 'activity-list') {
+              const activities = formData[field.id] || [];
+              const [newAct, setNewAct] = useState({name: '', type: 'piacevole', dur: ''});
+
+              return (
+                <div className={`bg-${colorClass}-50 border-2 border-${colorClass}-200 rounded-lg p-4`}>
+                  <h3 className="font-semibold mb-3">{field.label}</h3>
+                  <input
+                    type="text"
+                    value={newAct.name}
+                    onChange={e => setNewAct({...newAct, name: e.target.value})}
+                    placeholder="Nome attività"
+                    className="w-full px-4 py-2 border-2 rounded-lg mb-2"
+                  />
+                  <div className="grid grid-cols-2 gap-2 mb-2">
+                    <select
+                      value={newAct.type}
+                      onChange={e => setNewAct({...newAct, type: e.target.value})}
+                      className="px-4 py-2 border-2 rounded-lg"
+                    >
+                      <option value="piacevole">Piacevole</option>
+                      <option value="padronanza">Padronanza</option>
+                      <option value="sociale">Sociale</option>
+                      <option value="fisica">Fisica</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={newAct.dur}
+                      onChange={e => setNewAct({...newAct, dur: e.target.value})}
+                      placeholder="Durata"
+                      className="px-4 py-2 border-2 rounded-lg"
+                    />
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (newAct.name) {
+                        setFormData({...formData, [field.id]: [...activities, newAct]});
+                        setNewAct({name: '', type: 'piacevole', dur: ''});
+                      }
+                    }}
+                    className={`w-full bg-${colorClass}-600 text-white py-2 rounded-lg mb-3`}
+                  >
+                    <Plus className="w-4 h-4 inline mr-1" />Aggiungi
+                  </button>
+                  {activities.map((a, i) => (
+                    <div key={i} className="bg-white p-3 rounded border mb-2">
+                      <div className="flex justify-between">
+                        <div>
+                          <strong>{a.name}</strong> - {a.type} ({a.dur})
+                        </div>
+                        <button
+                          onClick={() => {
+                            const newActivities = activities.filter((_, idx) => idx !== i);
+                            setFormData({...formData, [field.id]: newActivities});
+                          }}
+                          className="text-red-600"
+                        >✕</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+
+            return (
+              <div>
+                <label className="block mb-2 font-semibold">{field.label}</label>
+                <input
+                  type="text"
+                  value={value}
+                  onChange={e => setFormData({...formData, [field.id]: e.target.value})}
+                  className="w-full px-4 py-2 border-2 rounded-lg"
+                />
+              </div>
+            );
+          };
+
+          const Nav = () => (
+            <div className="bg-white shadow-lg rounded-lg p-4 mb-6">
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => setView('home')}
+                  className={`px-4 py-2 rounded-lg font-medium transition ${view === 'home' ? 'bg-blue-600 text-white' : 'bg-gray-100 hover:bg-gray-200'}`}>
+                  <Home className="w-4 h-4 inline mr-2" />Home
+                </button>
+                <button onClick={() => setView('archive')}
+                  className={`px-4 py-2 rounded-lg font-medium transition ${view === 'archive' ? 'bg-orange-600 text-white' : 'bg-gray-100 hover:bg-gray-200'}`}>
+                  <Archive className="w-4 h-4 inline mr-2" />Archivio
+                </button>
+                <button onClick={() => setView('stats')}
+                  className={`px-4 py-2 rounded-lg font-medium transition ${view === 'stats' ? 'bg-pink-600 text-white' : 'bg-gray-100 hover:bg-gray-200'}`}>
+                  <BarChart3 className="w-4 h-4 inline mr-2" />Stats
+                </button>
+                <button onClick={() => setShowModuleManager(true)}
+                  className="px-4 py-2 rounded-lg font-medium bg-gray-100 hover:bg-gray-200 ml-auto">
+                  <Settings className="w-4 h-4 inline mr-2" />Moduli
+                </button>
+              </div>
+            </div>
+          );
+
+          if (showModuleManager) {
+            return (
+              <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 p-4">
+                <div className="max-w-4xl mx-auto">
+                  <div className="bg-white rounded-lg shadow-lg p-6">
+                    <div className="flex justify-between items-center mb-6">
+                      <h2 className="text-2xl font-bold">Gestione Moduli</h2>
+                      <button onClick={() => setShowModuleManager(false)}
+                        className="p-2 hover:bg-gray-100 rounded-lg">
+                        <X className="w-6 h-6" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-4 mb-6">
+                      <div className="flex gap-2 flex-wrap">
+                        <label className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg cursor-pointer hover:bg-blue-700 text-center">
+                          <Upload className="w-4 h-4 inline mr-2" />
+                          Importa Modulo
+                          <input type="file" accept=".json" onChange={importModule} className="hidden" />
+                        </label>
+                        <button onClick={exportModuleTemplate}
+                          className="flex-1 px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700">
+                          <Download className="w-4 h-4 inline mr-2" />Template
+                        </button>
+                        <button onClick={resetToDefaults}
+                          className="flex-1 px-4 py-3 bg-orange-600 text-white rounded-lg hover:bg-orange-700">
+                          Reset Default
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <h3 className="font-semibold text-lg">Moduli Attivi ({modules.length})</h3>
+                      {modules.map(mod => (
+                        <div key={mod.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                          <div>
+                            <div className="font-semibold">{mod.name}</div>
+                            <div className="text-sm text-gray-600">{mod.description}</div>
+                            <div className="text-xs text-gray-500 mt-1">{mod.fields.length} campi</div>
+                          </div>
+                          {!['abc', 'activation'].includes(mod.id) && (
+                            <button
+                              onClick={() => deleteModule(mod.id)}
+                              className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
+                            >
+                              <Trash2 className="w-5 h-5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-6 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+                      <h4 className="font-semibold mb-2">💡 Come aggiungere moduli</h4>
+                      <ol className="text-sm space-y-1 list-decimal list-inside">
+                        <li>Scarica il template cliccando "Template"</li>
+                        <li>Modifica il file JSON con i tuoi campi</li>
+                        <li>Importa il file cliccando "Importa Modulo"</li>
+                      </ol>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          if (view === 'home') {
+            return (
+              <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 p-4">
+                <div className="max-w-6xl mx-auto">
+                  <Nav />
+                  <div className="bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg shadow-lg p-8 text-white mb-6">
+                    <h1 className="text-4xl font-bold mb-2">Diario Terapeutico</h1>
+                    <p className="text-xl opacity-90">Il tuo spazio di crescita personale</p>
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-6">
+                    {modules.map(mod => (
+                      <div
+                        key={mod.id}
+                        onClick={() => {
+                          setCurrentModule(mod.id);
+                          setFormData({ date: new Date().toISOString().split('T')[0] });
+                          setView('form');
+                        }}
+                        className="bg-white rounded-lg shadow-lg p-6 hover:shadow-xl cursor-pointer transition"
+                      >
+                        <div className="flex items-center gap-4">
+                          <div className={`p-4 bg-${mod.color}-100 rounded-lg`}>
+                            <FileText className={`w-8 h-8 text-${mod.color}-600`} />
+                          </div>
+                          <div>
+                            <h3 className="text-xl font-bold">{mod.name}</h3>
+                            <p className="text-gray-600">{mod.description}</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          if (view === 'form') {
+            const module = modules.find(m => m.id === currentModule);
+            if (!module) return null;
+
+            return (
+              <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 p-4">
+                <div className="max-w-4xl mx-auto">
+                  <Nav />
+                  <div className="bg-white rounded-lg shadow-lg p-6">
+                    <div className="flex items-center gap-3 mb-6">
+                      <div className={`p-3 bg-${module.color}-100 rounded-lg`}>
+                        <FileText className={`w-8 h-8 text-${module.color}-600`} />
+                      </div>
+                      <div>
+                        <h2 className="text-2xl font-bold">{module.name}</h2>
+                        <p className="text-gray-600">{module.description}</p>
+                      </div>
+                    </div>
+                    <div className="space-y-4">
+                      {module.fields.map(field => (
+                        <div key={field.id}>
+                          {renderField(field)}
+                        </div>
+                      ))}
+                      <button
+                        onClick={saveEntry}
+                        className={`w-full bg-gradient-to-r from-${module.color}-600 to-blue-600 text-white py-4 rounded-lg font-semibold`}
+                      >
+                        <Save className="w-5 h-5 inline mr-2" />Salva
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          if (view === 'stats') {
+            const stats = modules.map(mod => ({
+              ...mod,
+              count: entries.filter(e => e.moduleId === mod.id).length
+            }));
+
+            return (
+              <div className="min-h-screen bg-gradient-to-br from-blue-50 to-pink-50 p-4">
+                <div className="max-w-6xl mx-auto">
+                  <Nav />
+                  <h2 className="text-3xl font-bold mb-6">📊 Statistiche</h2>
+                  <div className="grid md:grid-cols-3 gap-6">
+                    {stats.map(stat => (
+                      <div key={stat.id} className={`bg-${stat.color}-50 border-2 border-${stat.color}-200 rounded-lg p-6`}>
+                        <FileText className={`w-12 h-12 text-${stat.color}-600 mb-3`} />
+                        <div className={`text-3xl font-bold text-${stat.color}-700`}>{stat.count}</div>
+                        <div className={`text-${stat.color}-600`}>{stat.name}</div>
+                      </div>
+                    ))}
+                    <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-6">
+                      <BarChart3 className="w-12 h-12 text-blue-600 mb-3" />
+                      <div className="text-3xl font-bold text-blue-700">{entries.length}</div>
+                      <div className="text-blue-600">Totale voci</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          // Archive view
+          const filtered = entries.filter(e => filterModule === 'all' || e.moduleId === filterModule);
+
+          return (
+            <div className="min-h-screen bg-gradient-to-br from-blue-50 to-orange-50 p-4">
+              <div className="max-w-6xl mx-auto">
+                <Nav />
+                <div className="bg-white rounded-lg shadow-lg p-4 mb-6">
+                  <div className="flex gap-4 items-center flex-wrap">
+                    <select
+                      value={filterModule}
+                      onChange={e => setFilterModule(e.target.value)}
+                      className="px-4 py-2 border-2 rounded-lg"
+                    >
+                      <option value="all">Tutti i moduli</option>
+                      {modules.map(mod => (
+                        <option key={mod.id} value={mod.id}>{mod.name}</option>
+                      ))}
+                    </select>
+                    <button onClick={exportData}
+                      className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">
+                      <Download className="w-4 h-4 inline mr-2" />Esporta
+                    </button>
+                    <label className="px-4 py-2 bg-blue-600 text-white rounded-lg cursor-pointer hover:bg-blue-700">
+                      <Upload className="w-4 h-4 inline mr-2" />Importa
+                      <input type="file" accept=".json" onChange={importData} className="hidden" />
+                    </label>
+                  </div>
+                </div>
+                <div className="space-y-4">
+                  {filtered.length === 0 ? (
+                    <div className="bg-white rounded-lg shadow-lg p-12 text-center">
+                      <Archive className="w-16 h-16 mx-auto text-gray-400 mb-4" />
+                      <h3 className="text-xl font-semibold mb-2">Nessuna voce</h3>
+                      <p className="text-gray-600">Inizia compilando un diario!</p>
+                    </div>
+                  ) : filtered.map(entry => {
+                    const module = modules.find(m => m.id === entry.moduleId);
+                    return (
+                      <div key={entry.id} className="bg-white rounded-lg shadow-lg p-6">
+                        <div className="flex justify-between items-start mb-4">
+                          <div className="flex items-center gap-3">
+                            <div className={`p-3 rounded-lg bg-${module?.color || 'gray'}-100`}>
+                              <FileText className={`w-6 h-6 text-${module?.color || 'gray'}-600`} />
+                            </div>
+                            <div>
+                              <h3 className="font-bold text-lg">{entry.moduleName}</h3>
+                              <p className="text-sm text-gray-500">{new Date(entry.date).toLocaleDateString('it')}</p>
+                            </div>
+                          </div>
+                          <button onClick={() => deleteEntry(entry.id)} className="text-red-600 hover:text-red-800">
+                            <Trash2 className="w-5 h-5" />
+                          </button>
+                        </div>
+                        <div className="border-t pt-4 space-y-2 text-sm">
+                          {module?.fields.slice(0, 4).map(field => {
+                            const value = entry.data[field.id];
+                            if (!value || field.type === 'date') return null;
+                            return (
+                              <div key={field.id}>
+                                <strong>{field.label}:</strong>{' '}
+                                {Array.isArray(value) ? value.map(v => v.name).join(', ') : value.toString().substring(0, 100)}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        ReactDOM.render(<TherapyApp />, document.getElementById('root'));
+    </script>
+</body>
+</html>
